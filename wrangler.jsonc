@@ -1,0 +1,12 @@
+{
+  // Cloudflare reads this file when it deploys the app.
+  // The name must match the project name in Cloudflare.
+  "name": "isan-3374-to-do-app-demo",
+  "main": "worker.js",
+  "compatibility_date": "2026-11-01",
+  "d1_databases": [
+    // Cloudflare makes this database the first time you deploy.
+    { "binding": "DB", "database_name": "todo-db" }
+  ]
+  // The passcode is not here. It is a secret named PASSCODE, set in the Cloudflare dashboard.
+}
