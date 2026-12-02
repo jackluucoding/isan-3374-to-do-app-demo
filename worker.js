@@ -1,5 +1,4 @@
-// The server. It sends the page, keeps the tasks in the database,
-// and checks the passcode before anyone can change a task.
+// The server. It sends the page and keeps the tasks in the database.
 import page from "./index.html";
 
 const MAX_TEXT = 120;
@@ -29,25 +28,11 @@ export default {
 };
 
 async function handleApi(request, env, path, method) {
-  // Reading the list needs no passcode.
+  await makeTable(env);
+
   if (method === "GET" && path === "/api/tasks") {
-    await makeTable(env);
     return json(await listTasks(env));
   }
-
-  // Everything below this line needs the passcode.
-  if (!env.PASSCODE) {
-    return json({ error: "The passcode is not set up on the server yet." }, 503);
-  }
-  if (!(await passcodeIsRight(request, env))) {
-    return json({ error: "That passcode is not right." }, 401);
-  }
-
-  if (method === "POST" && path === "/api/login") {
-    return json({ ok: true });
-  }
-
-  await makeTable(env);
 
   if (method === "POST" && path === "/api/tasks") {
     const body = await readBody(request);
@@ -82,24 +67,6 @@ async function handleApi(request, env, path, method) {
   }
 
   return json({ error: "Not found" }, 404);
-}
-
-// Compare fixed-length hashes, so the time taken says nothing about the passcode.
-async function passcodeIsRight(request, env) {
-  const header = request.headers.get("Authorization") || "";
-  const given = header.startsWith("Bearer ") ? header.slice(7) : "";
-  const a = await hash(given);
-  const b = await hash(env.PASSCODE);
-  let difference = 0;
-  for (let i = 0; i < a.length; i++) {
-    difference |= a[i] ^ b[i];
-  }
-  return difference === 0;
-}
-
-async function hash(text) {
-  const bytes = new TextEncoder().encode(text);
-  return new Uint8Array(await crypto.subtle.digest("SHA-256", bytes));
 }
 
 async function makeTable(env) {

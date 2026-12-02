@@ -8,5 +8,4 @@
     // Cloudflare makes this database the first time you deploy.
     { "binding": "DB", "database_name": "todo-db" }
   ]
-  // The passcode is not here. It is a secret named PASSCODE, set in the Cloudflare dashboard.
 }

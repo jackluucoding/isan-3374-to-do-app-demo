@@ -132,17 +132,8 @@
       text-decoration: underline;
     }
 
-    /* The message line, and the line shown after login */
+    /* The message line */
     .message { min-height: 1.4em; margin: 10px 0 0; color: var(--accent); }
-
-    .session {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
-      margin-top: 8px;
-      color: var(--muted);
-      font-size: 0.95rem;
-    }
 
     [hidden] { display: none !important; }
 
@@ -160,23 +151,11 @@
   <main class="app">
     <h1>To-Do List</h1>
 
-    <!-- Shown before login: everyone can read, the passcode is for writing -->
-    <form id="login-form" class="add">
-      <label for="passcode" class="sr-only">Passcode</label>
-      <input id="passcode" type="password" placeholder="Passcode to make changes" autocomplete="current-password">
-      <button type="submit">Log in</button>
-    </form>
-
-    <!-- Shown after login -->
-    <form id="add-form" class="add" hidden>
+    <form id="add-form" class="add">
       <label for="new-task" class="sr-only">New task</label>
       <input id="new-task" type="text" placeholder="What do you need to do?" autocomplete="off" maxlength="120">
       <button type="submit">Add</button>
     </form>
-    <div id="session" class="session" hidden>
-      <span>You can make changes.</span>
-      <button id="logout" class="link" type="button">Log out</button>
-    </div>
 
     <p id="message" class="message" role="status"></p>
 
@@ -190,13 +169,6 @@
   </main>
 
   <script>
-    // After login, this browser tab remembers the passcode under this name.
-    const PASSCODE_KEY = "todo-passcode";
-
-    const loginForm = document.getElementById("login-form");
-    const passcodeInput = document.getElementById("passcode");
-    const session = document.getElementById("session");
-    const logoutButton = document.getElementById("logout");
     const message = document.getElementById("message");
     const form = document.getElementById("add-form");
     const input = document.getElementById("new-task");
@@ -208,25 +180,16 @@
 
     // Each task looks like this: { id: 1, text: "Buy milk", done: false }
     let tasks = [];
-    let passcode = sessionStorage.getItem(PASSCODE_KEY) || "";
 
-    // Send one request to the server, with the passcode if there is one.
-    // The server checks the passcode on every change.
+    // Send one request to the server.
     async function callServer(method, path, body) {
-      const headers = { "Content-Type": "application/json" };
-      if (passcode !== "") {
-        headers.Authorization = "Bearer " + passcode;
-      }
       const response = await fetch(path, {
         method: method,
-        headers: headers,
+        headers: { "Content-Type": "application/json" },
         body: body ? JSON.stringify(body) : undefined
       });
       const data = await response.json();
       if (!response.ok) {
-        if (response.status === 401) {
-          forgetPasscode();
-        }
         throw new Error(data.error);
       }
       return data;
@@ -246,17 +209,8 @@
       }
     }
 
-    function forgetPasscode() {
-      passcode = "";
-      sessionStorage.removeItem(PASSCODE_KEY);
-    }
-
     // Draw the list again from the tasks array.
     function render() {
-      const canWrite = passcode !== "";
-      loginForm.hidden = canWrite;
-      form.hidden = !canWrite;
-      session.hidden = !canWrite;
       list.textContent = "";
 
       tasks.forEach(function (task) {
@@ -270,7 +224,6 @@
         const box = document.createElement("input");
         box.type = "checkbox";
         box.checked = Boolean(task.done);
-        box.disabled = !canWrite;
         const text = document.createElement("span");
         text.className = "text";
         text.textContent = task.text;
@@ -281,7 +234,6 @@
         remove.className = "delete";
         remove.textContent = "Delete";
         remove.setAttribute("aria-label", "Delete " + task.text);
-        remove.hidden = !canWrite;
 
         item.append(label, remove);
         list.append(item);
@@ -294,7 +246,7 @@
       emptyNote.hidden = tasks.length > 0;
       summary.hidden = tasks.length === 0;
       count.textContent = left === 1 ? "1 task left" : left + " tasks left";
-      clearDone.hidden = !canWrite || left === tasks.length;
+      clearDone.hidden = left === tasks.length;
     }
 
     // Find which task a click or a tick belongs to.
@@ -302,31 +254,6 @@
       const item = element.closest("li");
       return item ? item.dataset.id : null;
     }
-
-    // Log in: the server says whether the passcode is right.
-    loginForm.addEventListener("submit", async function (event) {
-      event.preventDefault();
-      passcode = passcodeInput.value.trim();
-      if (passcode === "") {
-        return;
-      }
-      try {
-        await callServer("POST", "/api/login");
-        sessionStorage.setItem(PASSCODE_KEY, passcode);
-        message.textContent = "";
-      } catch (error) {
-        forgetPasscode();
-        message.textContent = error.message || "The server did not answer.";
-      }
-      passcodeInput.value = "";
-      render();
-    });
-
-    logoutButton.addEventListener("click", function () {
-      forgetPasscode();
-      message.textContent = "";
-      render();
-    });
 
     // Add a task when the form is submitted (Enter, or the Add button).
     form.addEventListener("submit", async function (event) {
