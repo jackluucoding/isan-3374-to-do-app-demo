@@ -1,0 +1,309 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>To-Do List</title>
+  <style>
+    :root {
+      --accent: #501214;
+      --bg: #f4f1ec;
+      --card: #ffffff;
+      --text: #1f1f1f;
+      --muted: #6b6b6b;
+      --line: #e3ded6;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, "Segoe UI", Arial, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.4;
+    }
+
+    .app {
+      max-width: 520px;
+      margin: 0 auto;
+      padding: 24px 16px 48px;
+    }
+
+    h1 {
+      margin: 16px 0;
+      font-size: 1.75rem;
+      color: var(--accent);
+    }
+
+    button { font: inherit; cursor: pointer; }
+
+    /* The row where a new task is typed */
+    .add { display: flex; gap: 8px; }
+
+    .add input {
+      flex: 1;
+      min-width: 0;
+      padding: 12px 14px;
+      font-size: 1rem;
+      border: 1px solid var(--line);
+      border-radius: 10px;
+    }
+
+    .add input:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
+
+    .add button {
+      padding: 12px 18px;
+      border: 0;
+      border-radius: 10px;
+      background: var(--accent);
+      color: #ffffff;
+      font-weight: 600;
+    }
+
+    /* The list of tasks */
+    .tasks {
+      list-style: none;
+      margin: 16px 0 0;
+      padding: 0;
+      background: var(--card);
+      border: 1px solid var(--line);
+      border-radius: 12px;
+      overflow: hidden;
+    }
+
+    .tasks:empty { display: none; }
+
+    .tasks li {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 12px 14px;
+      border-bottom: 1px solid var(--line);
+    }
+
+    .tasks li:last-child { border-bottom: 0; }
+
+    .tasks label {
+      display: flex;
+      flex: 1;
+      align-items: center;
+      gap: 12px;
+      min-width: 0;
+    }
+
+    .tasks input[type="checkbox"] {
+      flex: none;
+      width: 22px;
+      height: 22px;
+      accent-color: var(--accent);
+    }
+
+    .tasks .text { flex: 1; overflow-wrap: anywhere; }
+
+    .tasks li.done .text { text-decoration: line-through; color: var(--muted); }
+
+    .delete {
+      min-height: 40px;
+      padding: 8px 12px;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      background: #ffffff;
+      color: var(--accent);
+    }
+
+    .empty { margin: 32px 0; text-align: center; color: var(--muted); }
+
+    /* The line under the list: tasks left, and Clear completed */
+    .summary {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-top: 12px;
+      color: var(--muted);
+      font-size: 0.95rem;
+    }
+
+    .link {
+      padding: 8px 0;
+      border: 0;
+      background: none;
+      color: var(--accent);
+      text-decoration: underline;
+    }
+
+    [hidden] { display: none !important; }
+
+    .sr-only {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip: rect(0 0 0 0);
+      white-space: nowrap;
+    }
+  </style>
+</head>
+<body>
+  <main class="app">
+    <h1>To-Do List</h1>
+
+    <form id="add-form" class="add">
+      <label for="new-task" class="sr-only">New task</label>
+      <input id="new-task" type="text" placeholder="What do you need to do?" autocomplete="off" maxlength="120">
+      <button type="submit">Add</button>
+    </form>
+
+    <ul id="task-list" class="tasks"></ul>
+    <p id="empty" class="empty">No tasks yet. Add your first one above.</p>
+
+    <div id="summary" class="summary" hidden>
+      <span id="count"></span>
+      <button id="clear-done" class="link" type="button">Clear completed</button>
+    </div>
+  </main>
+
+  <script>
+    // The tasks are saved in the browser under this name.
+    const STORAGE_KEY = "todo-tasks";
+
+    const form = document.getElementById("add-form");
+    const input = document.getElementById("new-task");
+    const list = document.getElementById("task-list");
+    const emptyNote = document.getElementById("empty");
+    const summary = document.getElementById("summary");
+    const count = document.getElementById("count");
+    const clearDone = document.getElementById("clear-done");
+
+    // Each task looks like this: { id: "...", text: "Buy milk", done: false }
+    let tasks = loadTasks();
+
+    // Read the saved tasks. Start with an empty list if nothing is saved.
+    function loadTasks() {
+      try {
+        const saved = JSON.parse(localStorage.getItem(STORAGE_KEY));
+        if (!Array.isArray(saved)) {
+          return [];
+        }
+        return saved.filter(function (task) {
+          return task && typeof task.text === "string";
+        });
+      } catch (error) {
+        return [];
+      }
+    }
+
+    // Save the tasks, so they are still there after a reload.
+    function saveTasks() {
+      try {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(tasks));
+      } catch (error) {
+        // Saving can fail in private browsing. The page still works until it is closed.
+      }
+    }
+
+    // Draw the list again from the tasks array.
+    function render() {
+      list.textContent = "";
+
+      tasks.forEach(function (task) {
+        const item = document.createElement("li");
+        item.dataset.id = task.id;
+        if (task.done) {
+          item.className = "done";
+        }
+
+        const label = document.createElement("label");
+        const box = document.createElement("input");
+        box.type = "checkbox";
+        box.checked = Boolean(task.done);
+        const text = document.createElement("span");
+        text.className = "text";
+        text.textContent = task.text;
+        label.append(box, text);
+
+        const remove = document.createElement("button");
+        remove.type = "button";
+        remove.className = "delete";
+        remove.textContent = "Delete";
+        remove.setAttribute("aria-label", "Delete " + task.text);
+
+        item.append(label, remove);
+        list.append(item);
+      });
+
+      const left = tasks.filter(function (task) {
+        return !task.done;
+      }).length;
+
+      emptyNote.hidden = tasks.length > 0;
+      summary.hidden = tasks.length === 0;
+      count.textContent = left === 1 ? "1 task left" : left + " tasks left";
+      clearDone.hidden = left === tasks.length;
+    }
+
+    // Find which task a click or a tick belongs to.
+    function taskIdOf(element) {
+      const item = element.closest("li");
+      return item ? item.dataset.id : null;
+    }
+
+    // Add a task when the form is submitted (Enter, or the Add button).
+    form.addEventListener("submit", function (event) {
+      event.preventDefault();
+      const text = input.value.trim();
+      if (text === "") {
+        return;
+      }
+      tasks.push({
+        id: String(Date.now()) + "-" + String(Math.random()).slice(2, 8),
+        text: text,
+        done: false
+      });
+      saveTasks();
+      render();
+      input.value = "";
+      input.focus();
+    });
+
+    // Tick or untick a task.
+    list.addEventListener("change", function (event) {
+      if (event.target.type !== "checkbox") {
+        return;
+      }
+      const id = taskIdOf(event.target);
+      tasks.forEach(function (task) {
+        if (task.id === id) {
+          task.done = event.target.checked;
+        }
+      });
+      saveTasks();
+      render();
+    });
+
+    // Delete one task.
+    list.addEventListener("click", function (event) {
+      if (!event.target.classList.contains("delete")) {
+        return;
+      }
+      const id = taskIdOf(event.target);
+      tasks = tasks.filter(function (task) {
+        return task.id !== id;
+      });
+      saveTasks();
+      render();
+    });
+
+    // Remove every task that is done.
+    clearDone.addEventListener("click", function () {
+      tasks = tasks.filter(function (task) {
+        return !task.done;
+      });
+      saveTasks();
+      render();
+    });
+
+    render();
+  </script>
+</body>
+</html>
