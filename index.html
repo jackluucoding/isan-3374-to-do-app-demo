@@ -103,7 +103,21 @@
 
     .tasks li.done .text { text-decoration: line-through; color: var(--muted); }
 
-    .delete {
+    /* The task that is being edited */
+    .edit-form { display: flex; flex: 1; flex-wrap: wrap; gap: 8px; min-width: 0; }
+
+    .edit-form input {
+      flex: 1 1 160px;
+      min-width: 0;
+      padding: 8px 10px;
+      font-size: 1rem;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+    }
+
+    .edit-form input:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
+
+    .edit, .save, .cancel, .delete {
       min-height: 40px;
       padding: 8px 12px;
       border: 1px solid var(--line);
@@ -181,6 +195,10 @@
     // Each task looks like this: { id: 1, text: "Buy milk", done: false }
     let tasks = [];
 
+    // The task that is being edited (null means none), and the text typed so far.
+    let editingId = null;
+    let editText = "";
+
     // Opened as a file, the page has no server. The tasks are then saved in this browser only.
     const STORAGE_KEY = "todo-tasks-local";
     const openedAsFile = location.protocol === "file:";
@@ -206,7 +224,10 @@
         });
       } else if (method === "PUT") {
         saved.forEach(function (task) {
-          if (task.id === id) {
+          if (task.id === id && typeof body.text === "string") {
+            task.text = body.text;
+          }
+          if (task.id === id && typeof body.done === "boolean") {
             task.done = body.done;
           }
         });
@@ -261,6 +282,12 @@
           item.className = "done";
         }
 
+        if (String(task.id) === editingId) {
+          item.append(makeEditForm());
+          list.append(item);
+          return;
+        }
+
         const label = document.createElement("label");
         const box = document.createElement("input");
         box.type = "checkbox";
@@ -270,13 +297,12 @@
         text.textContent = task.text;
         label.append(box, text);
 
-        const remove = document.createElement("button");
-        remove.type = "button";
-        remove.className = "delete";
-        remove.textContent = "Delete";
+        const edit = makeButton("edit", "Edit");
+        edit.setAttribute("aria-label", "Edit " + task.text);
+        const remove = makeButton("delete", "Delete");
         remove.setAttribute("aria-label", "Delete " + task.text);
 
-        item.append(label, remove);
+        item.append(label, edit, remove);
         list.append(item);
       });
 
@@ -288,6 +314,49 @@
       summary.hidden = tasks.length === 0;
       count.textContent = left === 1 ? "1 task left" : left + " tasks left";
       clearDone.hidden = left === tasks.length;
+    }
+
+    function makeButton(className, label) {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = className;
+      button.textContent = label;
+      return button;
+    }
+
+    // The text box with Save and Cancel, shown in place of the task.
+    function makeEditForm() {
+      const editForm = document.createElement("form");
+      editForm.className = "edit-form";
+      const box = document.createElement("input");
+      box.type = "text";
+      box.maxLength = 120;
+      box.value = editText;
+      box.setAttribute("aria-label", "Edit task");
+      const save = makeButton("save", "Save");
+      save.type = "submit";
+      editForm.append(box, save, makeButton("cancel", "Cancel"));
+      return editForm;
+    }
+
+    function startEdit(id) {
+      const task = tasks.find(function (one) {
+        return String(one.id) === id;
+      });
+      if (!task) {
+        return;
+      }
+      editingId = id;
+      editText = task.text;
+      render();
+      list.querySelector(".edit-form input").focus();
+    }
+
+    function stopEdit() {
+      editingId = null;
+      editText = "";
+      message.textContent = "";
+      render();
     }
 
     // Find which task a click or a tick belongs to.
@@ -317,12 +386,42 @@
       updateTasks("PUT", "/api/tasks/" + taskIdOf(event.target), { done: event.target.checked });
     });
 
-    // Delete one task.
+    // The Edit, Cancel and Delete buttons.
     list.addEventListener("click", function (event) {
-      if (!event.target.classList.contains("delete")) {
+      const button = event.target;
+      if (button.classList.contains("edit")) {
+        startEdit(taskIdOf(button));
+      } else if (button.classList.contains("cancel")) {
+        stopEdit();
+      } else if (button.classList.contains("delete")) {
+        updateTasks("DELETE", "/api/tasks/" + taskIdOf(button));
+      }
+    });
+
+    // Keep what is typed while editing. Escape cancels.
+    list.addEventListener("input", function (event) {
+      if (event.target.closest(".edit-form")) {
+        editText = event.target.value;
+      }
+    });
+
+    list.addEventListener("keydown", function (event) {
+      if (event.key === "Escape" && event.target.closest(".edit-form")) {
+        stopEdit();
+      }
+    });
+
+    // Save the edited text (Enter, or the Save button).
+    list.addEventListener("submit", async function (event) {
+      event.preventDefault();
+      const text = editText.trim();
+      if (text === "") {
+        message.textContent = "A task needs some text.";
         return;
       }
-      updateTasks("DELETE", "/api/tasks/" + taskIdOf(event.target));
+      if (await updateTasks("PUT", "/api/tasks/" + taskIdOf(event.target), { text: text })) {
+        stopEdit();
+      }
     });
 
     // Remove every task that is done.

@@ -56,9 +56,18 @@ async function handleApi(request, env, path, method) {
   const match = path.match(/^\/api\/tasks\/(\d+)$/);
   if (match && method === "PUT") {
     const body = await readBody(request);
-    await env.DB.prepare("UPDATE tasks SET done = ? WHERE id = ?")
-      .bind(body.done === true ? 1 : 0, Number(match[1]))
-      .run();
+    const id = Number(match[1]);
+    // Edit the text, tick or untick the task, or both.
+    if (typeof body.text === "string") {
+      const text = body.text.trim();
+      if (text === "" || text.length > MAX_TEXT) {
+        return json({ error: "A task needs 1 to " + MAX_TEXT + " characters." }, 400);
+      }
+      await env.DB.prepare("UPDATE tasks SET text = ? WHERE id = ?").bind(text, id).run();
+    }
+    if (typeof body.done === "boolean") {
+      await env.DB.prepare("UPDATE tasks SET done = ? WHERE id = ?").bind(body.done ? 1 : 0, id).run();
+    }
     return json(await listTasks(env));
   }
   if (match && method === "DELETE") {
