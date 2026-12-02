@@ -181,8 +181,49 @@
     // Each task looks like this: { id: 1, text: "Buy milk", done: false }
     let tasks = [];
 
+    // Opened as a file, the page has no server. The tasks are then saved in this browser only.
+    const STORAGE_KEY = "todo-tasks-local";
+    const openedAsFile = location.protocol === "file:";
+
+    function readSaved() {
+      try {
+        const saved = JSON.parse(localStorage.getItem(STORAGE_KEY));
+        return Array.isArray(saved) ? saved : [];
+      } catch (error) {
+        return [];
+      }
+    }
+
+    // Does what the server does, with the tasks saved in this browser.
+    function callBrowser(method, path, body) {
+      let saved = readSaved();
+      const id = Number(path.split("/").pop());
+      if (method === "POST" && path === "/api/tasks") {
+        saved.push({ id: Date.now(), text: body.text, done: false });
+      } else if (method === "POST" && path === "/api/clear-done") {
+        saved = saved.filter(function (task) {
+          return !task.done;
+        });
+      } else if (method === "PUT") {
+        saved.forEach(function (task) {
+          if (task.id === id) {
+            task.done = body.done;
+          }
+        });
+      } else if (method === "DELETE") {
+        saved = saved.filter(function (task) {
+          return task.id !== id;
+        });
+      }
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(saved));
+      return saved;
+    }
+
     // Send one request to the server.
     async function callServer(method, path, body) {
+      if (openedAsFile) {
+        return callBrowser(method, path, body);
+      }
       const response = await fetch(path, {
         method: method,
         headers: { "Content-Type": "application/json" },
